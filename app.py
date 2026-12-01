@@ -233,10 +233,28 @@ car_names = sorted(CAR_PRICES.keys())
 col1, col2 = st.columns(2)
 with col1:
     car_name     = st.selectbox("🚗 Car Model", car_names)
-    year         = st.number_input("📅 Year of Manufacture",
-                                    min_value=2000, max_value=2026, value=2018, step=1)
-    kms          = st.number_input("📏 Kilometers Driven",
-                                    min_value=0, max_value=500000, value=60000, step=5000)
+
+    # Calendar toggle
+    cal = st.radio("📅 Year calendar", ["GC (Gregorian)", "EC (Ethiopian)"],
+                   horizontal=True)
+
+    year_input = st.number_input(
+        f"Year of Manufacture ({'GC' if cal.startswith('GC') else 'EC — will convert to GC'})",
+        min_value=1990 if cal.startswith('EC') else 2000,
+        max_value=2018 if cal.startswith('EC') else 2026,
+        value=2010 if cal.startswith('EC') else 2018,
+        step=1
+    )
+
+    # Convert EC to GC if needed (EC + 8 = GC approximately)
+    if cal.startswith("EC"):
+        year = year_input + 8
+        st.caption(f"ℹ️ {year_input} EC = **{year} GC**")
+    else:
+        year = year_input
+
+    kms = st.number_input("📏 Kilometers Driven",
+                           min_value=0, max_value=500000, value=60000, step=5000)
 
 with col2:
     fuel         = st.selectbox("⛽ Fuel Type",    ["Petrol", "Diesel"])
