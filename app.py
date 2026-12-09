@@ -143,6 +143,21 @@ CAR_PRICES = {
     },
 }
 
+# Earliest year each car model was available (GC)
+CAR_MIN_YEAR = {
+    "Toyota Corolla": 2000, "Toyota Hilux": 2000, "Toyota Land Cruiser": 2000,
+    "Toyota Fortuner": 2005, "Toyota RAV4": 2000, "Toyota Camry": 2000,
+    "Toyota Vitz": 2000,
+    "Hyundai i10": 2007, "Hyundai Avante": 2006, "Hyundai Tucson": 2004,
+    "Hyundai Santa Fe": 2006,
+    "Suzuki Dzire": 2008, "Suzuki Swift": 2005, "Suzuki Ertiga": 2012,
+    "Nissan Patrol": 2000, "Honda Accord": 2000, "Volkswagen Golf": 2000,
+    "Mitsubishi Pajero": 2000,
+    # BYD only available from 2022 onwards in Ethiopia
+    "BYD Dolphin":   2022, "BYD Atto 3":   2022, "BYD Seal":     2022,
+    "BYD Song Plus": 2022, "BYD Han":       2022, "BYD Tang":     2022,
+}
+
 def get_base_price(car_name, year):
     table = CAR_PRICES.get(car_name, {})
     if not table:
@@ -265,72 +280,75 @@ with col2:
 
 if st.button("🔍 Predict Price"):
 
-    price = predict_price(car_name, int(year), int(kms),
-                          fuel, transmission, seller, int(owners))
+    # Validate year against car's minimum available year
+    min_year = CAR_MIN_YEAR.get(car_name, 2000)
+    if int(year) < min_year:
+        st.error(f"⚠️ {car_name} was not available before {min_year} GC. "
+                 f"Please enter a year between {min_year} and 2026.")
+    else:
+        price = predict_price(car_name, int(year), int(kms),
+                              fuel, transmission, seller, int(owners))
 
-    etb_m = price / 1_000_000
+        etb_m = price / 1_000_000
 
-    # Show what each factor did
-    base  = get_base_price(car_name, int(year))
-    km_b  = int(kms) // 50000
-    after_km    = int(base   * (0.97 ** km_b))
-    after_fuel  = int(after_km  * (1.05 if fuel == "Diesel" else 1.0))
-    after_trans = int(after_fuel * (1.04 if transmission == "Automatic" else 1.0))
-    after_sell  = int(after_trans * (0.95 if seller == "Individual" else 1.0))
-    after_own   = int(after_sell  * (0.94 ** int(owners)))
-    final       = round(max(after_own, 800000) / 50000) * 50000
+        base        = get_base_price(car_name, int(year))
+        km_b        = int(kms) // 50000
+        after_km    = int(base      * (0.97 ** km_b))
+        after_fuel  = int(after_km  * (1.05 if fuel == "Diesel" else 1.0))
+        after_trans = int(after_fuel * (1.04 if transmission == "Automatic" else 1.0))
+        after_sell  = int(after_trans * (0.95 if seller == "Individual" else 1.0))
+        after_own   = int(after_sell  * (0.94 ** int(owners)))
+        final       = round(max(after_own, 800000) / 50000) * 50000
 
-    st.markdown(f"""
-    <div style="background:linear-gradient(135deg,#e8f5e9,#f1f8e9);
-                border:2px solid #66bb6a;border-radius:14px;
-                padding:24px;text-align:center;margin-top:12px;">
-        <div style="font-size:0.8rem;color:#555;text-transform:uppercase;
-                    letter-spacing:1px;margin-bottom:6px;">
-            ESTIMATED SELLING PRICE
+        st.markdown(f"""
+        <div style="background:linear-gradient(135deg,#e8f5e9,#f1f8e9);
+                    border:2px solid #66bb6a;border-radius:14px;
+                    padding:24px;text-align:center;margin-top:12px;">
+            <div style="font-size:0.8rem;color:#555;text-transform:uppercase;
+                        letter-spacing:1px;margin-bottom:6px;">
+                ESTIMATED SELLING PRICE
+            </div>
+            <div style="font-size:2.4rem;font-weight:800;color:#2e7d32;">
+                {etb_m:.2f} Million ETB
+            </div>
+            <div style="font-size:0.9rem;color:#555;margin-top:8px;">
+                {car_name} · {year} · {int(kms):,} km · {fuel} · {transmission} · {seller}
+            </div>
         </div>
-        <div style="font-size:2.4rem;font-weight:800;color:#2e7d32;">
-            {etb_m:.2f} Million ETB
-        </div>
-        <div style="font-size:0.9rem;color:#555;margin-top:8px;">
-            {car_name} · {year} · {int(kms):,} km · {fuel} · {transmission} · {seller}
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+        """, unsafe_allow_html=True)
 
-    # Breakdown table
-    st.markdown("#### 🔢 How we got there")
-    breakdown = pd.DataFrame([
-        {"Step": f"Base price ({car_name} {year})",
-         "Amount (ETB)": f"{base:,}",  "Change": ""},
-        {"Step": f"Km driven ({int(kms):,} km → {km_b} brackets × −3%)",
-         "Amount (ETB)": f"{after_km:,}",
-         "Change": f"−{base - after_km:,}" if base > after_km else "0"},
-        {"Step": f"Fuel ({fuel})" + (" → +5% diesel premium" if fuel=="Diesel" else " → no change"),
-         "Amount (ETB)": f"{after_fuel:,}",
-         "Change": f"+{after_fuel - after_km:,}" if fuel=="Diesel" else "0"},
-        {"Step": f"Transmission ({transmission})" + (" → +4%" if transmission=="Automatic" else " → no change"),
-         "Amount (ETB)": f"{after_trans:,}",
-         "Change": f"+{after_trans - after_fuel:,}" if transmission=="Automatic" else "0"},
-        {"Step": f"Seller ({seller})" + (" → −5%" if seller=="Individual" else " → no change"),
-         "Amount (ETB)": f"{after_sell:,}",
-         "Change": f"−{after_trans - after_sell:,}" if seller=="Individual" else "0"},
-        {"Step": f"Previous owners ({owners})" + (f" → −{int(owners)*6}%" if owners > 0 else " → no change"),
-         "Amount (ETB)": f"{after_own:,}",
-         "Change": f"−{after_sell - after_own:,}" if owners > 0 else "0"},
-        {"Step": "✅ Final (rounded to nearest 50,000)",
-         "Amount (ETB)": f"{final:,}", "Change": ""},
-    ])
-    st.dataframe(breakdown, use_container_width=True, hide_index=True)
+        st.markdown("#### 🔢 How we got there")
+        breakdown = pd.DataFrame([
+            {"Step": f"Base price ({car_name} {year})",
+             "Amount (ETB)": f"{base:,}", "Change": ""},
+            {"Step": f"Km driven ({int(kms):,} km → {km_b} brackets × −3%)",
+             "Amount (ETB)": f"{after_km:,}",
+             "Change": f"−{base - after_km:,}" if base > after_km else "0"},
+            {"Step": f"Fuel ({fuel})" + (" → +5% diesel premium" if fuel == "Diesel" else " → no change"),
+             "Amount (ETB)": f"{after_fuel:,}",
+             "Change": f"+{after_fuel - after_km:,}" if fuel == "Diesel" else "0"},
+            {"Step": f"Transmission ({transmission})" + (" → +4%" if transmission == "Automatic" else " → no change"),
+             "Amount (ETB)": f"{after_trans:,}",
+             "Change": f"+{after_trans - after_fuel:,}" if transmission == "Automatic" else "0"},
+            {"Step": f"Seller ({seller})" + (" → −5%" if seller == "Individual" else " → no change"),
+             "Amount (ETB)": f"{after_sell:,}",
+             "Change": f"−{after_trans - after_sell:,}" if seller == "Individual" else "0"},
+            {"Step": f"Previous owners ({owners})" + (f" → −{int(owners)*6}%" if owners > 0 else " → no change"),
+             "Amount (ETB)": f"{after_own:,}",
+             "Change": f"−{after_sell - after_own:,}" if owners > 0 else "0"},
+            {"Step": "✅ Final (rounded to nearest 50,000)",
+             "Amount (ETB)": f"{final:,}", "Change": ""},
+        ])
+        st.dataframe(breakdown, use_container_width=True, hide_index=True)
 
-    # Similar listings
-    st.markdown("#### 📋 Similar listings in our dataset")
-    similar = df[df["Car_Name"] == car_name].copy()
-    similar = similar[["Car_Name","Year","Selling_Price_ETB","Kms_Driven",
-                        "Fuel_Type","Transmission","Seller_Type","Owner"]]
-    similar = similar.sort_values("Year", ascending=False).head(6).reset_index(drop=True)
-    similar["Selling_Price_ETB"] = similar["Selling_Price_ETB"].apply(lambda x: f"{x:,}")
-    similar["Kms_Driven"]        = similar["Kms_Driven"].apply(lambda x: f"{x:,}")
-    st.dataframe(similar, use_container_width=True)
+        st.markdown("#### 📋 Similar listings in our dataset")
+        similar = df[df["Car_Name"] == car_name].copy()
+        similar = similar[["Car_Name","Year","Selling_Price_ETB","Kms_Driven",
+                            "Fuel_Type","Transmission","Seller_Type","Owner"]]
+        similar = similar.sort_values("Year", ascending=False).head(6).reset_index(drop=True)
+        similar["Selling_Price_ETB"] = similar["Selling_Price_ETB"].apply(lambda x: f"{x:,}")
+        similar["Kms_Driven"]        = similar["Kms_Driven"].apply(lambda x: f"{x:,}")
+        st.dataframe(similar, use_container_width=True)
 
 st.markdown("---")
 st.markdown(
